@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from scanner import config
+from scanner.alerts import email_alert
 from scanner.alerts import report as report_module
 from scanner.alerts import telegram
 from scanner.analysis import fundamental as fundamental_module
@@ -58,7 +59,7 @@ def run_scan(
     Args:
         top_n: Number of top coins to scan.
         skip_github: Skip GitHub fetching (faster, for testing).
-        dry_run: Generate report but don't send Telegram alerts.
+        dry_run: Generate report but don't send alerts (Telegram/email).
 
     Returns:
         dict with keys: long_opportunities, short_opportunities,
@@ -180,35 +181,62 @@ def run_scan(
     # ── Step 7: Alert Delivery ───────────────────────────────────
     logger.info("Step 6/6: Sending alerts...")
 
-    if not dry_run and telegram.is_configured():
-        telegram_summary = report_module.generate_telegram_summary(
-            top_longs, top_shorts
-        )
-        if telegram.send_message(telegram_summary):
-            logger.info("Telegram daily digest sent.")
-        else:
-            logger.error("Failed to send Telegram digest.")
-
-        # High-conviction real-time alerts
-        high_conviction = [
-            o
-            for o in top_longs + top_shorts
-            if o.conviction_score >= config.HIGH_CONVICTION_THRESHOLD
-        ]
-        for opp in high_conviction:
-            alert_text = (
-                f"🚨 *HIGH CONVICTION ALERT*\n\n"
-                f"{'🟢 LONG' if opp.direction == Direction.LONG else '🔴 SHORT'} "
-                f"*{opp.symbol}* — Score: {opp.conviction_score}/10\n"
-                f"Entry: {opp.entry_price} | Target: {opp.target_price} | "
-                f"Stop: {opp.stop_loss}\n"
-                f"Signals: {', '.join(opp.signals)}"
+    if not dry_run:
+        # -- Telegram --
+        if telegram.is_configured():
+            telegram_summary = report_module.generate_telegram_summary(
+                top_longs, top_shorts
             )
-            telegram.send_message(alert_text)
-    elif dry_run:
-        logger.info("Dry run — skipping Telegram alerts.")
+            if telegram.send_message(telegram_summary):
+                logger.info("Telegram daily digest sent.")
+            else:
+                logger.error("Failed to send Telegram digest.")
+
+            # High-conviction real-time alerts
+            high_conviction = [
+                o
+                for o in top_longs + top_shorts
+                if o.conviction_score >= config.HIGH_CONVICTION_THRESHOLD
+            ]
+            for opp in high_conviction:
+                alert_text = (
+                    f"🚨 *HIGH CONVICTION ALERT*\n\n"
+                    f"{'🟢 LONG' if opp.direction == Direction.LONG else '🔴 SHORT'} "
+                    f"*{opp.symbol}* — Score: {opp.conviction_score}/10\n"
+                    f"Entry: {opp.entry_price} | Target: {opp.target_price} | "
+                    f"Stop: {opp.stop_loss}\n"
+                    f"Signals: {', '.join(opp.signals)}"
+                )
+                telegram.send_message(alert_text)
+        else:
+            logger.info("Telegram not configured — skipping.")
+
+        # -- Email --
+        if email_alert.is_configured():
+            html_report = report_module.generate_html_report(
+                top_longs,
+                top_shorts,
+                top_watchlist,
+                coins_scanned=len(liquid_coins),
+                scan_duration_seconds=elapsed,
+            )
+            now = datetime.now(timezone.utc)
+            subject = (
+                f"Daily Report — {now.strftime('%b %d, %Y')} — "
+                f"{len(top_longs)} long, {len(top_shorts)} short"
+            )
+            if email_alert.send_report(
+                subject=subject,
+                html_body=html_report,
+                plain_body=report_text,
+            ):
+                logger.info("Email report sent.")
+            else:
+                logger.error("Failed to send email report.")
+        else:
+            logger.info("Email not configured — skipping.")
     else:
-        logger.info("Telegram not configured — skipping alerts.")
+        logger.info("Dry run — skipping alerts.")
 
     total_elapsed = time.time() - start_time
     logger.info("Scan complete in %.0fs.", total_elapsed)
@@ -256,7 +284,7 @@ def main() -> None:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Generate report but don't send Telegram alerts.",
+        help="Generate report but don't send alerts (Telegram/email).",
     )
     parser.add_argument(
         "--skip-github",

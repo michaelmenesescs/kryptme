@@ -44,6 +44,16 @@ MAX_SHORT_OPPORTUNITIES = 5
 MAX_WATCHLIST = 10
 HIGH_CONVICTION_THRESHOLD = 8  # score >= 8 triggers real-time alert
 
+# --- Email ---
+EMAIL_ENABLED = os.getenv("EMAIL_ENABLED", "false").lower() in ("true", "1", "yes")
+EMAIL_SMTP_HOST = os.getenv("EMAIL_SMTP_HOST", "smtp.gmail.com")
+EMAIL_SMTP_PORT = int(os.getenv("EMAIL_SMTP_PORT", "587"))
+EMAIL_SMTP_USER = os.getenv("EMAIL_SMTP_USER", "")
+EMAIL_SMTP_PASSWORD = os.getenv("EMAIL_SMTP_PASSWORD", "")
+EMAIL_FROM = os.getenv("EMAIL_FROM", "")  # defaults to SMTP_USER if empty
+EMAIL_TO = os.getenv("EMAIL_TO", "")  # comma-separated list of recipients
+EMAIL_SUBJECT_PREFIX = os.getenv("EMAIL_SUBJECT_PREFIX", "[CryptoScanner]")
+
 # --- Report ---
 REPORT_OUTPUT_DIR = os.getenv(
     "REPORT_OUTPUT_DIR", str(Path(__file__).parent / "reports")
