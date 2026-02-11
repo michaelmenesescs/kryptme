@@ -32,3 +32,13 @@ yarn-error.log*
 
 # vercel
 .vercel
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Scanner
+scanner/.env
+scanner/reports/
