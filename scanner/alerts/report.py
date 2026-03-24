@@ -8,8 +8,10 @@ import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 from scanner import config
+from scanner.analysis.options_flow import OptionsSnapshot
 from scanner.data.models import Opportunity, WatchlistItem
 
 logger = logging.getLogger(__name__)
@@ -56,12 +58,58 @@ def _format_opportunity(idx: int, opp: Opportunity) -> str:
     return "\n".join(lines)
 
 
+def _format_options_section(options: Optional[OptionsSnapshot]) -> list[str]:
+    """Format the options flow section for plain-text report."""
+    if options is None:
+        return []
+
+    lines = []
+    div = "-" * 40
+
+    # Market Tide
+    if options.market_tide:
+        lines.extend([div, "OPTIONS MARKET TIDE:", div])
+        lines.append(f"  {options.market_tide.description}")
+        lines.append("")
+
+    # Unusual Flow
+    if options.flow_alerts:
+        lines.extend([div, f"UNUSUAL OPTIONS FLOW ({len(options.flow_alerts)}):", div])
+        for alert in options.flow_alerts:
+            lines.append(f"  {alert.description}")
+        lines.append("")
+
+    # Dark Pool
+    if options.darkpool_trades:
+        lines.extend([div, f"DARK POOL ({len(options.darkpool_trades)}):", div])
+        for trade in options.darkpool_trades:
+            lines.append(f"  {trade.description}")
+        lines.append("")
+
+    # Congress Trades
+    if options.congress_trades:
+        lines.extend([div, f"CONGRESS TRADES ({len(options.congress_trades)}):", div])
+        for trade in options.congress_trades:
+            lines.append(f"  {trade.description}")
+        lines.append("")
+
+    # Insider Trades
+    if options.insider_trades:
+        lines.extend([div, f"INSIDER TRADES ({len(options.insider_trades)}):", div])
+        for trade in options.insider_trades:
+            lines.append(f"  {trade.description}")
+        lines.append("")
+
+    return lines
+
+
 def generate_report(
     long_opportunities: list[Opportunity],
     short_opportunities: list[Opportunity],
     watchlist: list[WatchlistItem],
     coins_scanned: int = 0,
     scan_duration_seconds: float = 0,
+    options_snapshot: Optional[OptionsSnapshot] = None,
 ) -> str:
     """
     Generate the full daily report as a formatted text string.
@@ -114,6 +162,15 @@ def generate_report(
         sections.append("  No coins on watchlist today.")
 
     sections.append("")
+
+    # Options flow section (Unusual Whales)
+    options_lines = _format_options_section(options_snapshot)
+    if options_lines:
+        sections.append(separator)
+        sections.append("OPTIONS & SMART MONEY INTEL (via Unusual Whales)")
+        sections.append(separator)
+        sections.extend(options_lines)
+
     sections.append(separator)
     sections.append("END OF REPORT")
     sections.append(separator)
@@ -169,12 +226,142 @@ def generate_telegram_summary(
     return "\n".join(lines)
 
 
+def _html_options_section(options: Optional[OptionsSnapshot]) -> str:
+    """Generate HTML for the options/smart money section."""
+    if options is None:
+        return ""
+
+    parts = []
+
+    # Market Tide
+    if options.market_tide:
+        tide = options.market_tide
+        sent_colors = {"bullish": "#22c55e", "bearish": "#ef4444", "neutral": "#eab308"}
+        sent_c = sent_colors.get(tide.sentiment, "#888")
+        parts.append(f"""
+<tr>
+<td style="padding:24px 32px 8px;">
+<h2 style="margin:0 0 12px;color:#6366f1;font-size:18px;">Options Market Tide</h2>
+<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;">
+<tr style="background:#f8f9fa;">
+<td style="padding:12px;text-align:center;">
+<span style="font-size:16px;font-weight:bold;color:{sent_c};">{tide.sentiment.upper()}</span><br>
+<span style="color:#888;font-size:12px;">Sentiment</span>
+</td>
+<td style="padding:12px;text-align:center;">
+<span style="font-size:16px;font-weight:bold;color:#22c55e;">${tide.call_premium:,.0f}</span><br>
+<span style="color:#888;font-size:12px;">Call Premium</span>
+</td>
+<td style="padding:12px;text-align:center;">
+<span style="font-size:16px;font-weight:bold;color:#ef4444;">${tide.put_premium:,.0f}</span><br>
+<span style="color:#888;font-size:12px;">Put Premium</span>
+</td>
+<td style="padding:12px;text-align:center;">
+<span style="font-size:16px;font-weight:bold;">{tide.put_call_ratio:.2f}</span><br>
+<span style="color:#888;font-size:12px;">P/C Ratio</span>
+</td>
+</tr>
+</table>
+</td>
+</tr>""")
+
+    # Unusual Flow Alerts
+    if options.flow_alerts:
+        flow_rows = []
+        for a in options.flow_alerts:
+            sent_c = "#22c55e" if "bullish" in (a.sentiment or "") else "#ef4444" if "bearish" in (a.sentiment or "") else "#888"
+            flow_rows.append(
+                f'<tr><td style="padding:6px 12px;border-bottom:1px solid #eee;font-size:13px;">'
+                f'<strong>{a.ticker}</strong></td>'
+                f'<td style="padding:6px 12px;border-bottom:1px solid #eee;font-size:13px;">'
+                f'${a.strike:.0f} {"Call" if "call" in (a.call_put or "") else "Put"}</td>'
+                f'<td style="padding:6px 12px;border-bottom:1px solid #eee;font-size:13px;">{a.expiry}</td>'
+                f'<td style="padding:6px 12px;border-bottom:1px solid #eee;font-size:13px;">'
+                f'<span style="color:{sent_c};font-weight:bold;">{(a.sentiment or "?").title()}</span></td>'
+                f'<td style="padding:6px 12px;border-bottom:1px solid #eee;font-size:13px;">'
+                f'${a.premium:,.0f}</td>'
+                f'<td style="padding:6px 12px;border-bottom:1px solid #eee;font-size:13px;">'
+                f'{a.volume:,}</td></tr>'
+            )
+        parts.append(f"""
+<tr>
+<td style="padding:24px 32px 8px;">
+<h2 style="margin:0 0 12px;color:#6366f1;font-size:18px;">Unusual Options Flow ({len(options.flow_alerts)})</h2>
+<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;">
+<tr style="background:#f8f9fa;">
+<th style="padding:6px 12px;text-align:left;font-size:12px;">Ticker</th>
+<th style="padding:6px 12px;text-align:left;font-size:12px;">Strike</th>
+<th style="padding:6px 12px;text-align:left;font-size:12px;">Expiry</th>
+<th style="padding:6px 12px;text-align:left;font-size:12px;">Sentiment</th>
+<th style="padding:6px 12px;text-align:left;font-size:12px;">Premium</th>
+<th style="padding:6px 12px;text-align:left;font-size:12px;">Volume</th>
+</tr>
+{"".join(flow_rows)}
+</table>
+</td>
+</tr>""")
+
+    # Dark Pool
+    if options.darkpool_trades:
+        dp_rows = "\n".join(
+            f'<tr><td style="padding:6px 12px;border-bottom:1px solid #eee;font-size:13px;">'
+            f'{t.description}</td></tr>'
+            for t in options.darkpool_trades
+        )
+        parts.append(f"""
+<tr>
+<td style="padding:24px 32px 8px;">
+<h2 style="margin:0 0 12px;color:#6366f1;font-size:18px;">Dark Pool Activity ({len(options.darkpool_trades)})</h2>
+<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;">
+{dp_rows}
+</table>
+</td>
+</tr>""")
+
+    # Congress Trades
+    if options.congress_trades:
+        cong_rows = "\n".join(
+            f'<tr><td style="padding:6px 12px;border-bottom:1px solid #eee;font-size:13px;">'
+            f'{t.description}</td></tr>'
+            for t in options.congress_trades
+        )
+        parts.append(f"""
+<tr>
+<td style="padding:24px 32px 8px;">
+<h2 style="margin:0 0 12px;color:#6366f1;font-size:18px;">Congress Trades ({len(options.congress_trades)})</h2>
+<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;">
+{cong_rows}
+</table>
+</td>
+</tr>""")
+
+    # Insider Trades
+    if options.insider_trades:
+        ins_rows = "\n".join(
+            f'<tr><td style="padding:6px 12px;border-bottom:1px solid #eee;font-size:13px;">'
+            f'{t.description}</td></tr>'
+            for t in options.insider_trades
+        )
+        parts.append(f"""
+<tr>
+<td style="padding:24px 32px 8px;">
+<h2 style="margin:0 0 12px;color:#6366f1;font-size:18px;">Insider Trades ({len(options.insider_trades)})</h2>
+<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;">
+{ins_rows}
+</table>
+</td>
+</tr>""")
+
+    return "\n".join(parts)
+
+
 def generate_html_report(
     long_opportunities: list[Opportunity],
     short_opportunities: list[Opportunity],
     watchlist: list[WatchlistItem],
     coins_scanned: int = 0,
     scan_duration_seconds: float = 0,
+    options_snapshot: Optional[OptionsSnapshot] = None,
 ) -> str:
     """
     Generate the daily report as an HTML email body.
@@ -289,6 +476,8 @@ Daily Report &mdash; {now.strftime('%B %d, %Y %H:%M UTC')} &middot;
 </ul>
 </td>
 </tr>
+
+{_html_options_section(options_snapshot)}
 
 <!-- Footer -->
 <tr>

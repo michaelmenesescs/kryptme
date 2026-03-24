@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "unusualwhales": {
+      "command": "npx",
+      "args": ["-y", "@unusualwhales/mcp"],
+      "env": {
+        "UW_API_KEY": ""
+      }
+    }
+  }
+}

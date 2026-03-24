@@ -18,6 +18,7 @@ COINGECKO_API_KEY = os.getenv("COINGECKO_API_KEY", "")  # optional demo key
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")  # optional, raises rate limit
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+UW_API_KEY = os.getenv("UW_API_KEY", "")  # Unusual Whales API key
 
 # --- Scanning Parameters ---
 TOP_N_COINS = int(os.getenv("TOP_N_COINS", "200"))
@@ -43,6 +44,16 @@ MAX_LONG_OPPORTUNITIES = 5
 MAX_SHORT_OPPORTUNITIES = 5
 MAX_WATCHLIST = 10
 HIGH_CONVICTION_THRESHOLD = 8  # score >= 8 triggers real-time alert
+
+# --- Options Flow (Unusual Whales) ---
+UW_FLOW_ALERTS_LIMIT = int(os.getenv("UW_FLOW_ALERTS_LIMIT", "30"))
+UW_MIN_PREMIUM = float(os.getenv("UW_MIN_PREMIUM", "50000"))  # $50k+ premium = notable
+UW_INCLUDE_DARKPOOL = os.getenv("UW_INCLUDE_DARKPOOL", "true").lower() in ("true", "1", "yes")
+UW_INCLUDE_CONGRESS = os.getenv("UW_INCLUDE_CONGRESS", "true").lower() in ("true", "1", "yes")
+UW_INCLUDE_INSIDER = os.getenv("UW_INCLUDE_INSIDER", "true").lower() in ("true", "1", "yes")
+MAX_OPTIONS_FLOW_ITEMS = int(os.getenv("MAX_OPTIONS_FLOW_ITEMS", "10"))
+MAX_DARKPOOL_ITEMS = int(os.getenv("MAX_DARKPOOL_ITEMS", "10"))
+MAX_CONGRESS_ITEMS = int(os.getenv("MAX_CONGRESS_ITEMS", "10"))
 
 # --- Email ---
 EMAIL_ENABLED = os.getenv("EMAIL_ENABLED", "false").lower() in ("true", "1", "yes")

@@ -31,9 +31,11 @@ from scanner.analysis import fundamental as fundamental_module
 from scanner.analysis import liquidity as liquidity_module
 from scanner.analysis import patterns as patterns_module
 from scanner.analysis import technical as technical_module
+from scanner.analysis import options_flow as options_flow_module
 from scanner.data.models import Direction, Opportunity, WatchlistItem
 from scanner.data.price_fetcher import PriceFetcher
 from scanner.data.github_fetcher import GitHubFetcher
+from scanner.data.unusual_whales import UnusualWhalesFetcher
 from scanner.scoring import scorer
 
 logger = logging.getLogger("scanner")
@@ -136,6 +138,16 @@ def run_scan(
             if watch_item:
                 all_watchlist.append(watch_item)
 
+    # ── Step 4b: Options Flow (Unusual Whales) ────────────────────
+    options_snapshot = None
+    uw_fetcher = UnusualWhalesFetcher()
+    if uw_fetcher.is_configured():
+        logger.info("Fetching Unusual Whales options data...")
+        uw_raw = uw_fetcher.fetch_market_snapshot()
+        options_snapshot = options_flow_module.build_options_snapshot(uw_raw)
+    else:
+        logger.info("Unusual Whales not configured (no UW_API_KEY) — skipping options data.")
+
     # ── Step 5: Ranking & Filtering ──────────────────────────────
     logger.info("Step 4/6: Ranking opportunities...")
 
@@ -169,6 +181,7 @@ def run_scan(
         top_watchlist,
         coins_scanned=len(liquid_coins),
         scan_duration_seconds=elapsed,
+        options_snapshot=options_snapshot,
     )
 
     # Save to disk
@@ -219,6 +232,7 @@ def run_scan(
                 top_watchlist,
                 coins_scanned=len(liquid_coins),
                 scan_duration_seconds=elapsed,
+                options_snapshot=options_snapshot,
             )
             now = datetime.now(timezone.utc)
             subject = (
@@ -245,6 +259,7 @@ def run_scan(
         "long_opportunities": top_longs,
         "short_opportunities": top_shorts,
         "watchlist": top_watchlist,
+        "options_snapshot": options_snapshot,
         "report_text": report_text,
         "report_path": report_path,
     }
